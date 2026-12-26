@@ -110,7 +110,7 @@ with tab1:
     if is_critical:
         st.error("🚨 **KRITIKUS LELET ÉSZLELVE!** (Az eRAD-ban nem volt jelölve, csak SLA határidő szerepelt)")
         st.markdown("**Generált név nélküli kritikus összefoglaló (IVR / SMS szöveg):**")
-        summary = f"FIGYELEM! Kritikus radiológiai lelet ({exam['inst']}, {exam['procedure']}): {exam['report'].[-1].replace('Vélemény: ', '')}"
+        summary = f"FIGYELEM! Kritikus radiológiai lelet ({exam['inst']}, {exam['procedure']}): {exam['report'][-1].replace('Vélemény: ', '')}"
         st.warning(summary)
         
         st.markdown("#### 📞 3 lépcsős értesítési kaszkád (Diszpécser nélkül)")
