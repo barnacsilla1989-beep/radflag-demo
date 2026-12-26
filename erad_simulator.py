@@ -164,7 +164,7 @@ def generate_simulated_data():
         for idx, line in enumerate(sc["report_text"].split("\n"), start=1):
             hl7_lines.append(p.join(["OBX", str(idx), "TX", f"REPORT{c}Lelet", "", line, "", "", "", "", "", "F"]))
         with open(f"{base_name}.hl7", "w", encoding="utf-8") as f:
-            f.write("\r".join(hl7_lines))
+            f.write("\n".join(hl7_lines))
 
         img = Image.new("RGB", (800, 1000), (248, 248, 245))
         draw = ImageDraw.Draw(img)
@@ -207,8 +207,10 @@ def generate_simulated_data():
             img3 = img3.rotate(random.uniform(-1.5, 1.5), fillcolor=(240, 238, 230)).filter(ImageFilter.GaussianBlur(radius=0.7))
             img3.save(f"{base_name}_operator_lap.jpg", "JPEG", quality=75)
 
-if len(glob.glob(f"{FEED_DIR}/*.hl7")) == 0:
-    generate_simulated_data()
+# Mindig ujrageneraljuk a tiszta fajlokat inditaskor
+for old_f in glob.glob(f"{FEED_DIR}/*"):
+    os.remove(old_f)
+generate_simulated_data()
 
 hl7_files = sorted(glob.glob(f"{FEED_DIR}/*.hl7"))
 
@@ -216,24 +218,26 @@ def parse_hl7(filepath):
     p = chr(124)
     c = chr(94)
     with open(filepath, "r", encoding="utf-8") as f:
-        lines = f.read().split("\r")
-    data = {"raw": "\n".join(lines), "report": []}
+        lines = f.read().splitlines()
+    data = {"raw": "\n".join(lines), "report": [], "modality": "UNKNOWN", "procedure": "", "inst": "N/A", "sla": "N/A", "exam_id": ""}
     for line in lines:
         parts = line.split(p)
-        if parts[0] == "MSH":
+        if not parts:
+            continue
+        if parts[0] == "MSH" and len(parts) > 3:
             data["inst"] = parts[3]
-        elif parts[0] == "PID":
+        elif parts[0] == "PID" and len(parts) > 11:
             data["taj"] = parts[3].split(c)[0]
             data["name"] = parts[5].replace(c, " ")
             data["dob"] = parts[7]
             data["address"] = parts[11]
-        elif parts[0] == "OBR":
+        elif parts[0] == "OBR" and len(parts) > 4:
             data["exam_id"] = parts[2]
             proc_parts = parts[4].split(c)
             data["modality"] = proc_parts[0]
             data["procedure"] = proc_parts[1] if len(proc_parts) > 1 else ""
             data["sla"] = parts[27].split(c)[-1] if len(parts) > 27 else "N/A"
-        elif parts[0] == "OBX":
+        elif parts[0] == "OBX" and len(parts) > 5:
             data["report"].append(parts[5])
     data["report_text"] = "\n".join(data["report"])
     return data
@@ -256,8 +260,8 @@ if "phonebook" not in st.session_state:
     }
 
 exams = [parse_hl7(f) for f in hl7_files]
-ct_mr_exams = [e for e in exams if e["modality"] in ["CT", "MR"]]
-xray_exams = [e for e in exams if e["modality"] in ["DX", "CR"]]
+ct_mr_exams = [e for e in exams if e.get("modality") in ["CT", "MR"]]
+xray_exams = [e for e in exams if e.get("modality") in ["DX", "CR"]]
 
 col1, col2, col3 = st.columns(3)
 col1.metric("Bejövő eRAD", f"{len(exams)} db")
@@ -289,7 +293,8 @@ with tab1:
     if is_critical:
         st.error("🚨 **KRITIKUS LELET ÉSZLELVE!** (Az eRAD-ban nem volt jelölve, csak SLA határidő szerepelt)")
         st.markdown("**Generált név nélküli kritikus összefoglaló (IVR / SMS szöveg):**")
-        summary = f"FIGYELEM! Kritikus radiológiai lelet ({exam['inst']}, {exam['procedure']}): {exam['report'][-1].replace('Vélemény: ', '')}"
+        last_line = exam["report"][-1].replace("Vélemény: ", "") if exam["report"] else ""
+        summary = f"FIGYELEM! Kritikus radiológiai lelet ({exam['inst']}, {exam['procedure']}): {last_line}"
         st.warning(summary)
 
         st.markdown("#### 📞 3 lépcsős értesítési kaszkád (Diszpécser nélkül)")
